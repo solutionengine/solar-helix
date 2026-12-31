@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar Helix — planetary corkscrews through the galaxy</title>
+<!--IMPORTMAP-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #02030a; color: #dfe6f5;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  #app { position: absolute; inset: 0; }
+  canvas { display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: absolute; top: 14px; left: 14px; padding: 12px 16px; min-width: 290px;
+    background: rgba(8, 12, 26, 0.72); border: 1px solid rgba(120, 150, 220, 0.25); border-radius: 10px;
+    backdrop-filter: blur(6px); pointer-events: none; font-size: 13px; line-height: 1.45; }
+  #hud h1 { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: 0.4px; color: #fff; }
+  #hud h1 span { color: #ffcc66; }
+  #hud .row { display: flex; justify-content: space-between; gap: 18px; }
+  #hud .k { color: #8fa2c8; }
+  #hud .v { font-variant-numeric: tabular-nums; color: #f2f5ff; text-align: right; }
+  #hud .state { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(120,150,220,0.2); font-size: 12px; }
+  #hud .exag { color: #ffbf5f; }
+  #hud .real { color: #7fe0a0; }
+  #hud .back { color: #ff8f8f; font-weight: 600; }
+
+  /* ---------- transport bar ---------- */
+  #bar { position: absolute; left: 14px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 320px);
+    padding: 8px; background: rgba(8, 12, 26, 0.72); border: 1px solid rgba(120, 150, 220, 0.25); border-radius: 10px; }
+  #bar button, #info button { background: #17203a; color: #dfe6f5; border: 1px solid #2c3a60; border-radius: 6px;
+    padding: 5px 9px; font-size: 12px; cursor: pointer; }
+  #bar button:hover, #info button:hover { background: #22305a; }
+  #bar button.active { background: #3b5bdb; border-color: #6d8bff; color: #fff; }
+  #bar .sep { width: 1px; background: #2c3a60; margin: 0 3px; }
+
+  /* ---------- info overlay ---------- */
+  #info { position: absolute; left: 14px; top: 250px; width: 330px; max-height: 46vh; overflow: auto;
+    padding: 12px 14px; background: rgba(8, 12, 26, 0.82); border: 1px solid rgba(120, 150, 220, 0.25);
+    border-radius: 10px; font-size: 12px; line-height: 1.5; }
+  #info h2 { margin: 0 0 6px; font-size: 14px; color: #fff; display: flex; justify-content: space-between; }
+  #info p { margin: 6px 0; }
+  #info b { color: #ffcc66; font-weight: 600; }
+  #info.collapsed { display: none; }
+  #info table { border-collapse: collapse; width: 100%; }
+  #info td { padding: 1px 4px; border-bottom: 1px solid rgba(120,150,220,0.12); }
+  #info td:first-child { color: #8fa2c8; white-space: nowrap; }
+  kbd { background: #1c2542; border: 1px solid #3a4a78; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+
+  /* ---------- labels ---------- */
+  #label-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  #label-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lbl { position: absolute; left: 0; top: 0; box-sizing: border-box; color: #fff; font-size: 12px; font-weight: 600;
+    line-height: 16px; padding: 2px 6px; border-radius: 4px; background: rgba(5, 9, 22, 0.86);
+    border: 1px solid rgba(150, 170, 220, 0.32); text-shadow: 0 0 3px #000; white-space: nowrap; pointer-events: none; }
+  #h-long { color: #8fd3ff; max-width: 360px; }
+  #h-long[hidden] { display: none; }
+  .lil-gui { --background-color: rgba(10, 14, 30, 0.88); --widget-color: #1c2542; --focus-color: #2c3a60;
+    --hover-color: #26335c; --font-family: "Segoe UI", system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <h1>Solar <span>Helix</span></h1>
+  <div class="row"><span class="k">Sim date</span><span class="v" id="h-date"></span></div>
+  <div class="row"><span class="k">Elapsed</span><span class="v" id="h-elapsed"></span></div>
+  <div class="row"><span class="k" id="h-distance-label">Sun travelled</span><span class="v" id="h-km"></span></div>
+  <div class="row"><span class="k"></span><span class="v" id="h-au"></span></div>
+  <div class="row"><span class="k"></span><span class="v" id="h-ly"></span></div>
+  <div class="row"><span class="k">Time speed</span><span class="v" id="h-speed"></span></div>
+  <div class="row"><span class="k">Camera</span><span class="v" id="h-cam"></span></div>
+  <div class="state" id="h-scale"></div>
+  <div class="state" id="h-dir"></div>
+  <div class="state" id="h-long" hidden></div>
+</div>
+
+<div id="bar">
+  <button id="b-play" title="Space">❚❚ Pause</button>
+  <button id="b-rev" title="Reverse time">◀ Reverse</button>
+  <button id="b-reset" title="Reset time and trails">⟲ Reset</button>
+  <span class="sep"></span>
+  <button data-preset="side">Side</button>
+  <button data-preset="threeQuarter">3/4 trailing</button>
+  <button data-preset="chase">Chase</button>
+  <button data-preset="top">Top-down</button>
+  <button data-preset="lookback">Look back</button>
+  <button data-preset="longHaul" title="Fast-forward centuries to see the outer planets coil">Long haul</button>
+  <button id="b-cycle" title="P">Next preset (P)</button>
+  <span class="sep"></span>
+  <button id="b-follow" title="S">Follow Sun (S)</button>
+  <button id="b-free" title="F">Free (F)</button>
+  <select id="b-planet" title="Keys 1–8" style="background:#17203a;color:#dfe6f5;border:1px solid #2c3a60;border-radius:6px;font-size:12px">
+    <option value="">Focus planet…</option>
+  </select>
+  <span class="sep"></span>
+  <button id="b-info">Info</button>
+</div>
+
+<div id="info" class="collapsed">
+  <h2>About this view <button id="b-infoclose">hide</button></h2>
+  <div class="body">
+    <p>The Sun orbits the galactic centre at about <b>230 km/s</b>, carrying the planets with it.
+    Each planet circles the Sun, so its path through the galaxy is an <b>open corkscrew (helix)</b>
+    stretched out behind the Sun — the loops never close or cross themselves.</p>
+    <p>The <b>ecliptic is tilted 60.2° to the galactic plane</b>. Here the Sun's motion runs along the
+    galactic plane (+Z) and the planets' orbital plane is inclined 60.2° to it, oriented so the motion
+    meets the ecliptic at ~60° — the commonly cited angle.</p>
+    <table>
+      <tr><td>Sun galactic speed</td><td>230 km/s (≈ 48.5 AU/yr)</td></tr>
+      <tr><td>Sun vs. local standard of rest</td><td>≈ 20 km/s (optional)</td></tr>
+      <tr><td>Ecliptic ↔ galactic plane</td><td>60.2°</td></tr>
+      <tr><td>Sun vertical bob</td><td>~64 Myr period, ~70–100 pc amplitude</td></tr>
+      <tr><td>Orbits</td><td>circular, real semi-major axes &amp; periods</td></tr>
+    </table>
+    <p><b>Why the scales?</b> At real proportions the Sun moves ~48.5 AU per year while Earth is only
+    1 AU from it, so the helices are stretched almost perfectly straight. Lowering the
+    <b>Sun speed scale</b> compresses the distance travelled per year so the corkscrews become visible.
+    The <b>distance scale</b> can compress orbital radii (log) so all eight planets fit on screen.
+    The HUD reports the <b>real</b> distance travelled at the selected speed: 230 km/s around the galaxy,
+    or 20 km/s relative to the local standard of rest.</p>
+    <p><b>Long haul</b> runs at 100 years per second and keeps 660 years of trail (four Neptune orbits).
+    Choose any other preset to return to the previous settings.</p>
+    <p><b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>S</kbd> follow Sun · <kbd>1</kbd>–<kbd>8</kbd> follow Mercury–Neptune
+    (<kbd>9</kbd> Pluto) · <kbd>F</kbd> free camera · <kbd>P</kbd> cycle presets · <kbd>R</kbd> reverse · <kbd>L</kbd> labels · <kbd>T</kbd> trails · <kbd>H</kbd> info</p>
+    <p><b>Mouse:</b> drag orbit · right-drag pan · wheel zoom.</p>
+  </div>
+</div>
+
+<script type="module" data-app>
+/* ============================================================================
+ * Solar Helix — interactive view of the planets' helical paths through the galaxy
+ *
+ * Sections
+ *   1. CONFIG / CONSTANTS
+ *   2. ORBIT MODEL
+ *   3. TRAIL SYSTEM
+ *   4. SCENE / VISUALS
+ *   5. CAMERA
+ *   6. UI
+ *   7. MAIN LOOP
+ * ========================================================================== */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import GUI from 'lil-gui';
+
+/* ============================================================================
+ * 1. CONFIG / CONSTANTS
+ * ========================================================================== */
+const PHYS = {
+  AU_KM: 149_597_870.7,
+  LY_AU: 63_241.077,
+  YEAR_S: 365.25 * 86400,
+  SUN_GALACTIC_KMS: 230,      // Sun's orbital speed around the galactic centre
+  SUN_LSR_KMS: 20,            // Sun's peculiar speed relative to the local standard of rest
+  ECLIPTIC_GALACTIC_DEG: 60.2,// inclination of the ecliptic to the galactic plane
+  BOB_PERIOD_YR: 64e6,        // Sun's vertical oscillation through the galactic disc (~60–70 Myr)
+  BOB_AMPLITUDE_PC: 85,       // ~70–100 pc
+  PC_AU: 206_264.806,
+  EPOCH_MS: Date.UTC(2026, 11, 31), // simulation t = 0
+};
+
+// Circular-orbit elements (semi-major axis in AU, sidereal period in days).
+const PLANETS = [
+  { name: 'Mercury', a: 0.3871,  period: 87.969,    color: 0xb5a89a, radius: 0.38, phase: 0.4 },
+  { name: 'Venus',   a: 0.7233,  period: 224.701,   color: 0xe8c98a, radius: 0.95, phase: 2.1 },
+  { name: 'Earth',   a: 1.0000,  period: 365.256,   color: 0x4f8cff, radius: 1.00, phase: 4.0 },
+  { name: 'Mars',    a: 1.5237,  period: 686.980,   color: 0xd1603d, radius: 0.53, phase: 1.2 },
+  { name: 'Jupiter', a: 5.2029,  period: 4332.589,  color: 0xd9b38c, radius: 3.2,  phase: 5.3 },
+  { name: 'Saturn',  a: 9.5367,  period: 10759.22,  color: 0xe6d3a3, radius: 2.7,  phase: 3.3 },
+  { name: 'Uranus',  a: 19.189,  period: 30688.5,   color: 0x9fe3e6, radius: 1.8,  phase: 0.9 },
+  { name: 'Neptune', a: 30.070,  period: 60182,     color: 0x4169e1, radius: 1.75, phase: 2.8 },
+  { name: 'Pluto',   a: 39.482,  period: 90560,     color: 0xc9b8a8, radius: 0.3,  phase: 5.9, optional: true },
+];
+
+// User-facing settings (driven by the GUI / keyboard).
+const settings = {
+  playing: true,
+  reverse: false,
+  speedExp: Math.log10(1.0),    // log10(years per second)
+  speedRef: 'galactic',         // 'galactic' (230 km/s) or 'lsr' (20 km/s)
+  sunSpeedScale: 0.16,          // 1 = realistic spacing of the helix; smaller = compressed travel
+  distanceScale: 'compressed',  // 'linear' | 'compressed' | 'log'
+  trails: true,
+  trailYears: 8,
+  persistentTrails: false,
+  trailGlow: true,
+  trailFade: true,
+  labels: true,
+  exaggeratedSizes: true,
+  showPluto: false,
+  verticalBob: false,
+  bobExaggerate: 1,
+  milkyWay: true,
+  galacticGrid: true,
+  motionArrow: true,
+  starfield: true,
+  longHaul: false,
+  innerTrails: 'hidden',        // long-haul inner-planet trails: 'hidden' | 'faded'
+};
+
+// Long haul: fast-forward through centuries so the outer planets complete several turns.
+const LONG_HAUL = {
+  yearsPerSecond: 100,
+  trailYears: 660,              // ≈ 4 Neptune orbits
+  neptunePitch: 2.2,            // displayed axial advance per Neptune orbit, in Neptune display radii
+};
+
+const TRAIL_CAPACITY = 24000;   // samples per body (ring buffer)
+const MAX_TRAIL_YEARS = 5000;
+
+/* ============================================================================
+ * 2. ORBIT MODEL
+ *   World frame: +Z = direction of the Sun's galactic motion (in the galactic plane)
+ *                +Y = galactic north,  XZ = galactic plane.
+ *   Ecliptic normal is tilted 60.2° from +Y toward +Z, so the Sun's velocity is
+ *   60.2° out of the ecliptic plane.
+ * ========================================================================== */
+const OrbitModel = {
+  time: 0,            // simulated years since epoch (can be negative)
+  maxTime: 0,         // furthest time reached (for trail bookkeeping)
+
+  sunSpeedKmS() {
+    return settings.speedRef === 'lsr' ? PHYS.SUN_LSR_KMS : PHYS.SUN_GALACTIC_KMS;
+  },
+  /** Real AU travelled by the Sun per year at the selected reference speed. */
+  sunAuPerYear() {
+    return this.sunSpeedKmS() * PHYS.YEAR_S / PHYS.AU_KM;
+  },
+  /** Display radius for an orbital semi-major axis (AU). */
+  displayRadius(aAU) {
+    switch (settings.distanceScale) {
+      case 'compressed': return 2.4 * Math.pow(aAU, 0.5);
+      case 'log':        return 3.2 * Math.log10(1 + 3 * aAU);
+      default:           return aAU;
+    }
+  },
+  /** Sun position at time t (years), in display units, written into out {x,y,z}. */
+  sunPosition(t, out) {
+    out.x = 0;
+    out.y = 0;
+    out.z = t * this.sunAuPerYear() * settings.sunSpeedScale;
+    if (settings.verticalBob) {
+      // Real bob: ~85 pc amplitude, ~64 Myr period — far too slow and (in period) too long to see
+      // next to planetary orbits. The exaggeration factor shortens the period and, above 1, is labelled
+      // in the HUD. Amplitude is kept to a fraction of the displayed outer-system size.
+      const amp = this.displayRadius(5) * 0.35 * Math.min(settings.bobExaggerate, 50) / 10;
+      const period = 30 / settings.bobExaggerate; // years, strongly exaggerated (real ~64 Myr) // exaggeration speeds the cycle up
+      out.y = amp * Math.sin(2 * Math.PI * t / period);
+    }
+    return out;
+  },
+  /** Planet offset from the Sun at time t, display units. */
+  planetOffset(p, t, out) {
+    const inc = THREE.MathUtils.degToRad(PHYS.ECLIPTIC_GALACTIC_DEG);
+    const r = this.displayRadius(p.a);
+    const theta = p.phase + 2 * Math.PI * t / (p.period / 365.25);
+    const c = Math.cos(theta), s = Math.sin(theta);
+    // Basis of the ecliptic: u = (1,0,0); w = (0, sin i, -cos i); normal n = (0, cos i, sin i)
+    out.x = r * c;
+    out.y = r * s * Math.sin(inc);
+    out.z = -r * s * Math.cos(inc);
+    return out;
+  },
+  bodyPosition(index, t, out) {
+    this.sunPosition(t, out);
+    if (index > 0) {
+      const off = this.planetOffset(PLANETS[index - 1], t, _tmp);
+      out.x += off.x; out.y += off.y; out.z += off.z;
+    }
+    return out;
+  },
+};
+const _tmp = { x: 0, y: 0, z: 0 };
+const _pos = { x: 0, y: 0, z: 0 };
+
+/* ============================================================================
+ * 3. TRAIL SYSTEM — fixed-capacity ring buffers storing sample times.
+ *    Each body samples according to its own orbital period. Positions are
+ *    recomputed from the time, and uploaded relative to the Sun every frame.
+ * ========================================================================== */
+class Trail {
+  constructor(bodyIndex, color, capacity = TRAIL_CAPACITY) {
+    this.bodyIndex = bodyIndex;
+    this.capacity = capacity;
+    this.times = new Float64Array(capacity);
+    this.head = 0;   // index of oldest sample
+    this.count = 0;
+    this.decimation = 1;
+
+    const geo = new THREE.BufferGeometry();
+    // One extra vertex connects the last stored sample to the body's current position.
+    this.positions = new Float32Array((capacity + 1) * 3);
+    this.colors = new Float32Array((capacity + 1) * 3);
+    geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setDrawRange(0, 0);
+    this.baseColor = new THREE.Color(color);
+    if (bodyIndex === 8) this.baseColor.set(0x6195ff); // brighter Neptune trail
+
+    this.line = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }));
+    this.glow = new THREE.Points(geo, new THREE.PointsMaterial({
+      vertexColors: true, size: 3.0, sizeAttenuation: false, transparent: true, opacity: 0.35,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    this.line.frustumCulled = false;
+    this.glow.frustumCulled = false;
+    this.order = new Int32Array(capacity); // chronological indices into ring
+  }
+
+  clear() { this.head = 0; this.count = 0; this.decimation = 1; }
+
+  /** Adaptive spacing: 64 samples per orbit, coarsened only as needed to fit the trail window. */
+  spacing() {
+    let step;
+    if (this.bodyIndex === 0) {
+      step = Math.max(0.1, settings.trailYears / 400);
+      if (settings.verticalBob) step = Math.min(step, 30 / settings.bobExaggerate / 64);
+    } else {
+      step = (PLANETS[this.bodyIndex - 1].period / 365.25) / 64;
+    }
+    const inner = this.bodyIndex >= 1 && this.bodyIndex <= 4;
+    const budget = settings.longHaul ? (inner ? 2400 : 8000) : this.capacity - 100;
+    if (!settings.persistentTrails || settings.longHaul) step = Math.max(step, settings.trailYears / budget);
+    return step * this.decimation;
+  }
+
+  /** Halve the stored samples, preserving the whole history when a ring buffer fills. */
+  decimate() {
+    const kept = [];
+    for (let k = 0; k < this.count; k += 2) kept.push(this.times[(this.head + k) % this.capacity]);
+    const newest = this.newestTime();
+    if (kept[kept.length - 1] !== newest) kept.push(newest);
+    this.times.set(kept, 0);
+    this.head = 0;
+    this.count = kept.length;
+    this.decimation *= 2;
+  }
+
+  push(t) {
+    if (this.count === this.capacity) {
+      if (settings.persistentTrails || t - this.oldestTime() <= settings.trailYears) this.decimate();
+    }
+    const i = (this.head + this.count) % this.capacity;
+    this.times[i] = t;
+    if (this.count < this.capacity) this.count++;
+    else this.head = (this.head + 1) % this.capacity;
+  }
+
+  newestTime() { return this.count ? this.times[(this.head + this.count - 1) % this.capacity] : -Infinity; }
+  oldestTime() { return this.count ? this.times[this.head] : Infinity; }
+
+  trimFuture(t) {
+    while (this.count && this.newestTime() > t + 1e-12) this.count--;
+  }
+
+  record(t, direction) {
+    if (direction < 0) { this.trimFuture(t); return; }
+    if (!this.count) { this.push(t); return; }
+    const step = this.spacing();
+    let last = this.newestTime();
+    let n = Math.floor((t - last + 1e-10) / step);
+    if (n <= 0) return;
+    if (n > this.capacity && !settings.persistentTrails) {
+      const keep = Math.min(this.capacity, Math.ceil(settings.trailYears / step) + 1);
+      this.clear();
+      this.push(t - keep * step);
+      last = this.newestTime();
+      n = Math.floor((t - last + 1e-10) / step);
+    }
+    for (let k = 1; k <= n; k++) this.push(Math.min(last + k * step, t));
+  }
+
+  isVisibleBody() {
+    if (this.bodyIndex > 0 && PLANETS[this.bodyIndex - 1].optional && !settings.showPluto) return false;
+    if (settings.longHaul && this.bodyIndex >= 1 && this.bodyIndex <= 4 && settings.innerTrails === 'hidden') return false;
+    return true;
+  }
+
+  /** Rebuild GPU buffers in chronological order, relative to origin. */
+  update(origin, now) {
+    if (!settings.trails || !this.isVisibleBody()) {
+      this.line.visible = false;
+      this.glow.visible = false;
+      return;
+    }
+    const window = settings.persistentTrails ? Infinity : settings.trailYears;
+    let n = 0;
+    for (let k = 0; k < this.count; k++) {
+      const idx = (this.head + k) % this.capacity;
+      const t = this.times[idx];
+      if (t > now + 1e-9) continue;
+      if (now - t > window) continue;
+      this.order[n++] = idx;
+    }
+
+    let emphasis = 1;
+    const inner = this.bodyIndex >= 1 && this.bodyIndex <= 4;
+    if (settings.longHaul) {
+      if (inner) emphasis = 0.13;
+      else if (this.bodyIndex === 5) emphasis = 0.25; // Jupiter: many dense coils
+      else if (this.bodyIndex === 6) emphasis = 0.48; // Saturn
+      else if (this.bodyIndex === 0) emphasis = 0.55;
+    }
+
+    const p = _pos;
+    const span = settings.persistentTrails
+      ? Math.max(1e-6, n ? now - this.times[this.order[0]] : 0)
+      : settings.trailYears;
+    const write = (k, t) => {
+      OrbitModel.bodyPosition(this.bodyIndex, t, p);
+      this.positions[3 * k] = p.x - origin.x;
+      this.positions[3 * k + 1] = p.y - origin.y;
+      this.positions[3 * k + 2] = p.z - origin.z;
+      let f = 1;
+      if (settings.trailFade) {
+        f = 1 - (settings.longHaul ? 0.65 : 0.85) * Math.min(1, (now - t) / Math.max(span, 1e-6));
+      }
+      f *= emphasis;
+      this.colors[3 * k] = this.baseColor.r * f;
+      this.colors[3 * k + 1] = this.baseColor.g * f;
+      this.colors[3 * k + 2] = this.baseColor.b * f;
+    };
+    for (let k = 0; k < n; k++) write(k, this.times[this.order[k]]);
+    if (n > 0 && now - this.times[this.order[n - 1]] > 1e-9) write(n++, now);
+
+    const geo = this.line.geometry;
+    geo.setDrawRange(0, n);
+    for (const attr of [geo.attributes.position, geo.attributes.color]) {
+      attr.clearUpdateRanges();
+      if (n > 0) attr.addUpdateRange(0, n * 3);
+      attr.needsUpdate = true;
+    }
+    const visible = settings.trails && n > 1;
+    this.line.visible = visible;
+    this.glow.visible = visible && settings.trailGlow && !(settings.longHaul && (inner || this.bodyIndex === 5 || this.bodyIndex === 6));
+  }
+}
+
+/** Records samples for every body with per-body adaptive spacing. */
+class TrailSystem {
+  constructor(scene) {
+    this.trails = [];
+    const sun = new Trail(0, 0xffcc66);
+    scene.add(sun.line, sun.glow);
+    this.trails.push(sun);
+    PLANETS.forEach((p, i) => {
+      const tr = new Trail(i + 1, p.color);
+      scene.add(tr.line, tr.glow);
+      this.trails.push(tr);
+    });
+    this.startTime = 0;
+  }
+
+  record(t, direction) {
+    this.trails.forEach(tr => tr.record(t, direction));
+    if (t < this.startTime) this.startTime = t;
+  }
+
+  clear(t) {
+    this.trails.forEach(tr => tr.clear());
+    this.startTime = t;
+    this.trails.forEach(tr => tr.push(t));
+  }
+
+  /** Rebuild recorded history using the spacing appropriate to the current mode. */
+  resample(t) {
+    const start = this.startTime;
+    this.trails.forEach(tr => {
+      tr.clear();
+      if (t < start) return;
+      const from = settings.persistentTrails ? start : Math.max(start, t - settings.trailYears);
+      tr.push(from);
+      tr.record(t, 1);
+    });
+  }
+
+  update(origin, now) {
+    this.trails.forEach(tr => tr.update(origin, now));
+  }
+}
+
+/* ============================================================================
+ * 4. SCENE / VISUALS
+ * ========================================================================== */
+const container = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+container.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02030a);
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 50000);
+
+scene.add(new THREE.AmbientLight(0x404868, 1.2));
+const sunLight = new THREE.PointLight(0xfff1cc, 3, 0, 0);
+scene.add(sunLight);
+
+function radialTexture(stops, size = 128) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  stops.forEach(([o, col]) => grd.addColorStop(o, col));
+  g.fillStyle = grd;
+  g.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Dense starfield on a large sphere that follows the camera (no parallax drift). */
+function makeStarfield() {
+  const N = 9000;
+  const pos = new Float32Array(N * 3);
+  const col = new Float32Array(N * 3);
+  const sizes = new Float32Array(N);
+  const tint = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const u = Math.random() * 2 - 1, ph = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(1 - u * u);
+    const R = 9000;
+    pos[3 * i] = R * r * Math.cos(ph);
+    pos[3 * i + 1] = R * u;
+    pos[3 * i + 2] = R * r * Math.sin(ph);
+    const warm = Math.random();
+    tint.setHSL(warm < 0.7 ? 0.6 : 0.09, 0.35, 0.65 + Math.random() * 0.3);
+    col[3 * i] = tint.r; col[3 * i + 1] = tint.g; col[3 * i + 2] = tint.b;
+    sizes[i] = Math.random() < 0.04 ? 3.2 : 0.8 + Math.random() * 1.4;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false,
+  }));
+  pts.frustumCulled = false;
+  pts.renderOrder = -10;
+  return pts;
+}
+
+/** Soft Milky Way band: canvas sky texture, galactic plane = equator (XZ). */
+function makeMilkyWay() {
+  const W = 2048, H = 1024;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#02030a';
+  g.fillRect(0, 0, W, H);
+  // broad glow around the galactic equator (v = 0.5)
+  const band = g.createLinearGradient(0, H * 0.30, 0, H * 0.70);
+  band.addColorStop(0, 'rgba(40,50,90,0)');
+  band.addColorStop(0.35, 'rgba(90,100,150,0.20)');
+  band.addColorStop(0.5, 'rgba(190,180,170,0.38)');
+  band.addColorStop(0.65, 'rgba(90,100,150,0.20)');
+  band.addColorStop(1, 'rgba(40,50,90,0)');
+  g.fillStyle = band;
+  g.fillRect(0, H * 0.30, W, H * 0.40);
+  // cloudy structure
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * W;
+    const y = H / 2 + (Math.random() + Math.random() + Math.random() - 1.5) * H * 0.09;
+    const rr = 10 + Math.random() * 60;
+    const grd = g.createRadialGradient(x, y, 0, x, y, rr);
+    const bright = Math.random() < 0.5;
+    grd.addColorStop(0, bright ? 'rgba(220,205,180,0.10)' : 'rgba(120,130,190,0.08)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+  // dust lanes
+  for (let i = 0; i < 260; i++) {
+    const x = Math.random() * W;
+    const y = H / 2 + (Math.random() - 0.5) * H * 0.05;
+    const rr = 8 + Math.random() * 40;
+    const grd = g.createRadialGradient(x, y, 0, x, y, rr);
+    grd.addColorStop(0, 'rgba(2,3,10,0.35)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+  // unresolved stars concentrated toward the plane
+  for (let i = 0; i < 14000; i++) {
+    const x = Math.random() * W;
+    const y = H / 2 + (Math.random() + Math.random() + Math.random() - 1.5) * H * 0.12;
+    g.fillStyle = 'rgba(255,250,240,' + (0.15 + Math.random() * 0.6).toFixed(2) + ')';
+    g.fillRect(x, y, 1.2, 1.2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(9500, 48, 32),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false })
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -20;
+  return mesh;
+}
+
+const starfield = makeStarfield();
+const milkyWay = makeMilkyWay();
+scene.add(milkyWay, starfield);
+
+// Galactic-plane grid (XZ), recentred on the Sun each frame.
+const grid = new THREE.GridHelper(400, 80, 0x3a5a9a, 0x1d2a4d);
+grid.material.transparent = true;
+grid.material.opacity = 0.45;
+grid.material.depthWrite = false;
+scene.add(grid);
+
+// Bodies -----------------------------------------------------------------------
+function makeLabel(text, color) {
+  const el = document.createElement('div');
+  el.className = 'lbl';
+  el.textContent = text;
+  el.style.color = color;
+  return new CSS2DObject(el);
+}
+
+const glowTex = radialTexture([[0, 'rgba(255,240,200,1)'], [0.25, 'rgba(255,200,90,0.75)'], [0.6, 'rgba(255,140,40,0.18)'], [1, 'rgba(255,120,20,0)']]);
+
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }));
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+sunMesh.add(sunGlow);
+sunGlow.scale.set(6, 6, 1);
+const sunLabel = makeLabel('Sun', '#ffd27a');
+sunMesh.add(sunLabel);
+scene.add(sunMesh);
+
+const planetMeshes = PLANETS.map((p, i) => {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.7, metalness: 0.05, emissive: p.color, emissiveIntensity: 0.25 })
+  );
+  const label = makeLabel(p.name, '#' + new THREE.Color(p.color).getHexString());
+  m.add(label);
+  m.userData.label = label;
+  scene.add(m);
+  return m;
+});
+
+// Direction-of-motion arrow, attached ahead of the Sun.
+const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 5, 0x7fd0ff, 1.2, 0.6);
+scene.add(arrow);
+
+const trails = new TrailSystem(scene);
+
+/* Screen-space label layout: project every body, then place labels in priority
+ * order at the nearest free position. Thin leader lines connect labels to bodies. */
+const LabelLayout = {
+  items: [],
+  init() {
+    const layer = document.createElement('div');
+    layer.id = 'label-layer';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    layer.appendChild(svg);
+    container.appendChild(layer);
+    const add = (mesh, label, index) => {
+      mesh.remove(label);
+      const el = label.element;
+      let color = '#ffd27a';
+      if (index > 0) {
+        const c = PLANETS[index - 1].color;
+        const mix = v => Math.round(v + (255 - v) * 0.4);
+        color = 'rgb(' + mix((c >> 16) & 255) + ', ' + mix((c >> 8) & 255) + ', ' + mix(c & 255) + ')';
+        el.style.color = color;
+        el.style.borderColor = color.replace('rgb(', 'rgba(').replace(')', ', 0.45)');
+      } else {
+        el.style.borderColor = 'rgba(255, 210, 122, 0.55)';
+      }
+      layer.appendChild(el);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('stroke', color);
+      line.setAttribute('stroke-width', '1');
+      line.setAttribute('opacity', '0.8');
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('r', '1.8');
+      dot.setAttribute('fill', color);
+      svg.append(line, dot);
+      this.items.push({ mesh, label, el, index, line, dot, w: 0, h: 0, visible: false, choice: -1 });
+    };
+    add(sunMesh, sunLabel, 0);
+    planetMeshes.forEach((m, i) => add(m, m.userData.label, i + 1));
+  },
+
+  update() {
+    const W = window.innerWidth, H = window.innerHeight;
+    camera.updateMatrixWorld();
+    const rect = (l, t, r, b) => ({ l, t, r, b });
+    const overlaps = (a, b, pad = 0) =>
+      a.l < b.r + pad && a.r > b.l - pad && a.t < b.b + pad && a.b > b.t - pad;
+    const obstacles = [];
+    for (const el of [document.getElementById('hud'), document.getElementById('info'), document.getElementById('bar'), document.querySelector('.lil-gui.root')]) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) obstacles.push(rect(r.left, r.top, r.right, r.bottom));
+    }
+
+    const v = new THREE.Vector3();
+    const pxPerUnit = H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    for (const it of this.items) {
+      it.mesh.getWorldPosition(v);
+      const dist = camera.position.distanceTo(v);
+      v.project(camera);
+      it.x = (v.x * 0.5 + 0.5) * W;
+      it.y = (-v.y * 0.5 + 0.5) * H;
+      it.radius = Math.max(3, it.mesh.scale.x / Math.max(dist, 1e-6) * pxPerUnit);
+      it.onScreen = it.mesh.visible && v.z >= -1 && v.z <= 1 && it.x >= 0 && it.x <= W && it.y >= 0 && it.y <= H;
+      it.visible = settings.labels && it.onScreen;
+      if (it.visible && (!it.w || !it.h)) {
+        it.el.style.display = '';
+        it.w = it.el.offsetWidth;
+        it.h = it.el.offsetHeight;
+      }
+    }
+
+    // Sun, the followed body and the inner planets get first choice of position.
+    const priority = [0, 3, 1, 2, 4, 5, 6, 7, 8, 9];
+    if (CameraRig.mode === 'follow' && CameraRig.followIndex !== 0) {
+      priority.splice(priority.indexOf(CameraRig.followIndex), 1);
+      priority.unshift(CameraRig.followIndex);
+    }
+    const angles = [-90, 90, -45, -135, 45, 135, 0, 180, -70, -110, 70, 110, -20, -160, 20, 160];
+    const gaps = [12, 28, 46, 66, 88, 112, 140, 172, 208];
+    const placed = [];
+    const endpoint = (it, box) => ({
+      x: Math.max(box.l, Math.min(it.x, box.r)),
+      y: Math.max(box.t, Math.min(it.y, box.b)),
+    });
+    const crosses = (x1, y1, x2, y2, box) => {
+      for (let k = 1; k < 8; k++) {
+        const x = x1 + (x2 - x1) * k / 8;
+        const y = y1 + (y2 - y1) * k / 8;
+        if (x > box.l - 2 && x < box.r + 2 && y > box.t - 2 && y < box.b + 2) return true;
+      }
+      return false;
+    };
+
+    const draw = (it, box, end) => {
+      it.el.style.transform = 'translate(' + Math.round(box.l) + 'px, ' + Math.round(box.t) + 'px)';
+      it.line.setAttribute('x1', it.x.toFixed(1));
+      it.line.setAttribute('y1', it.y.toFixed(1));
+      it.line.setAttribute('x2', end.x.toFixed(1));
+      it.line.setAttribute('y2', end.y.toFixed(1));
+      it.dot.setAttribute('cx', it.x.toFixed(1));
+      it.dot.setAttribute('cy', it.y.toFixed(1));
+      placed.push({ it, box, end });
+    };
+
+    // Treat the motion arrow as an obstacle so labels do not cover it.
+    if (arrow.visible) {
+      const a0 = sunMesh.position.clone();
+      const a1 = a0.clone().addScaledVector(new THREE.Vector3(0, 0, settings.reverse ? -1 : 1),
+        Math.max(2, OrbitModel.displayRadius(PLANETS[settings.showPluto ? 8 : 7].a) * 0.9));
+      a0.project(camera); a1.project(camera);
+      for (let k = 1; k <= 10; k++) {
+        const x = ((a0.x + (a1.x - a0.x) * k / 10) * 0.5 + 0.5) * W;
+        const y = (-(a0.y + (a1.y - a0.y) * k / 10) * 0.5 + 0.5) * H;
+        obstacles.push(rect(x - 5, y - 5, x + 5, y + 5));
+      }
+    }
+
+    // When the Sun and inner planets crowd together, arrange nearby labels into
+    // two ordered rows, above and below the group, to keep every name readable.
+    const sun = this.items[0];
+    const inner = this.items.filter(it => it.index <= 4 && it.visible);
+    let crowdedPairs = 0;
+    for (let i = 0; i < inner.length; i++) {
+      for (let j = i + 1; j < inner.length; j++) {
+        if (Math.hypot(inner[i].x - inner[j].x, inner[i].y - inner[j].y) < 65) crowdedPairs++;
+      }
+    }
+    const orientation = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const intersects = (a1, a2, b1, b2) => {
+      const d1 = orientation(a1.x, a1.y, a2.x, a2.y, b1.x, b1.y);
+      const d2 = orientation(a1.x, a1.y, a2.x, a2.y, b2.x, b2.y);
+      const d3 = orientation(b1.x, b1.y, b2.x, b2.y, a1.x, a1.y);
+      const d4 = orientation(b1.x, b1.y, b2.x, b2.y, a2.x, a2.y);
+      return d1 * d2 < 0 && d3 * d4 < 0;
+    };
+
+    if (sun.visible && crowdedPairs >= 2) {
+      // Only the inner planets need this grouped layout; outer labels stay near their bodies.
+      const cluster = this.items.filter(it => it.visible && it.index <= 4);
+      const byY = [...cluster].sort((a, b) => a.y - b.y || a.index - b.index);
+      const split = Math.ceil(byY.length / 2);
+      const groups = [byY.slice(0, split), byY.slice(split)];
+      groups.forEach(g => g.sort((a, b) => a.x - b.x || a.index - b.index));
+      const minY = Math.min(...cluster.map(it => it.y - Math.min(it.radius, 18)));
+      const maxY = Math.max(...cluster.map(it => it.y + Math.min(it.radius, 18)));
+      const centerX = sun.x;
+      let chosen = null;
+      const arrangements = [groups.map(g => [...g])];
+      // Keep each row's size, but consider every assignment of the five inner bodies.
+      if (cluster.length === 5) {
+        arrangements.length = 0;
+        const combos = [];
+        for (let mask = 0; mask < 32; mask++) {
+          const top = [], bottom = [];
+          cluster.forEach((it, i) => ((mask & (1 << i)) ? top : bottom).push(it));
+          if (top.length === split) {
+            top.sort((a, b) => a.x - b.x || a.index - b.index);
+            bottom.sort((a, b) => a.x - b.x || a.index - b.index);
+            combos.push([top, bottom]);
+          }
+        }
+        arrangements.push(...combos);
+      }
+      let chosenCost = Infinity;
+      for (const extra of [0, 24, 48, 80]) {
+        for (const arrangement of arrangements) {
+        for (const shift of [0, -50, 50, -100, 100, 150, -150, 200]) {
+          const proposal = [];
+          arrangement.forEach((g, side) => {
+            const spacing = 8;
+            const total = g.reduce((sum, it) => sum + it.w, 0) + spacing * Math.max(0, g.length - 1);
+            let left = centerX + shift - total / 2;
+            g.forEach(it => {
+              const top = side === 0 ? minY - 28 - extra - it.h : maxY + 28 + extra;
+              const box = rect(left, top, left + it.w, top + it.h);
+              const end = { x: left + it.w / 2, y: side === 0 ? top + it.h : top };
+              proposal.push({ it, box, end });
+              left += it.w + spacing;
+            });
+          });
+          const valid = proposal.every(({ box }) =>
+            box.l >= 4 && box.t >= 4 && box.r <= W - 4 && box.b <= H - 4 &&
+            !obstacles.some(o => overlaps(box, o, 4)));
+          if (valid) {
+            let cost = extra * 2 + Math.abs(shift) * 0.8;
+            for (let i = 0; i < proposal.length; i++) {
+              const a = proposal[i];
+              cost += Math.hypot(a.it.x - a.end.x, a.it.y - a.end.y) * 0.5;
+              for (let j = i + 1; j < proposal.length; j++) {
+                const b = proposal[j];
+                if (intersects(a.it, a.end, b.it, b.end)) cost += 200;
+              }
+            }
+            if (cost < chosenCost) { chosenCost = cost; chosen = proposal; }
+            break;
+          }
+        }
+        }
+        if (chosen) break;
+      }
+      if (chosen) chosen.forEach(p => { p.it.choice = -1; draw(p.it, p.box, p.end); });
+    }
+
+    for (const index of priority) {
+      const it = this.items[index];
+      if (!it.visible || placed.some(p => p.it === it)) continue;
+      let best = null;
+      let bestScore = Infinity;
+      for (let g = 0; g < gaps.length; g++) {
+        for (let a = 0; a < angles.length; a++) {
+          const choice = g * angles.length + a;
+          if (gaps[g] - 16 >= bestScore) continue;
+          const ang = THREE.MathUtils.degToRad(angles[a]);
+          const dx = Math.cos(ang), dy = Math.sin(ang);
+          const gap = gaps[g] + Math.min(it.radius, index === 0 ? 24 : 12);
+          const cx = it.x + dx * (gap + Math.abs(dx) * it.w / 2);
+          const cy = it.y + dy * (gap + Math.abs(dy) * it.h / 2);
+          const box = rect(cx - it.w / 2, cy - it.h / 2, cx + it.w / 2, cy + it.h / 2);
+          if (box.l < 4 || box.t < 4 || box.r > W - 4 || box.b > H - 4) continue;
+          if (obstacles.some(o => overlaps(box, o, 4)) || placed.some(o => overlaps(box, o.box, 5))) continue;
+
+          let score = gaps[g];
+          // Spread inner labels both above and below the axis of motion.
+          if (index > 0 && index <= 4) {
+            const preferAbove = index === 1 || index === 3;
+            if ((dy < -0.1) !== preferAbove) score += 18;
+          }
+          if (Math.abs(dx) > 0.6) score += 8;
+          if (choice === it.choice) score -= 16;
+          for (const other of this.items) {
+            if (!other.onScreen) continue;
+            const r = Math.min(other.radius, 24) + 3;
+            if (overlaps(box, rect(other.x - r, other.y - r, other.x + r, other.y + r))) score += 90;
+          }
+          const end = endpoint(it, box);
+          for (const o of placed) {
+            if (crosses(it.x, it.y, end.x, end.y, o.box)) score += 70;
+            if (crosses(o.it.x, o.it.y, o.end.x, o.end.y, box)) score += 70;
+          }
+          for (const o of placed) {
+            if (intersects(it, end, o.it, o.end)) score += 60;
+          }
+          if (score < bestScore) { bestScore = score; best = { box, choice, end }; }
+        }
+        if (best && g + 1 < gaps.length && bestScore <= gaps[g + 1] - 16) break;
+      }
+      if (!best) { it.visible = false; continue; } // hide only if no free position exists
+      it.choice = best.choice;
+      draw(it, best.box, best.end);
+    }
+    for (const it of this.items) {
+      it.el.style.display = it.visible ? '' : 'none';
+      it.line.style.display = it.visible ? '' : 'none';
+      it.dot.style.display = it.visible ? '' : 'none';
+    }
+  },
+};
+LabelLayout.init();
+
+/* ============================================================================
+ * 5. CAMERA
+ *   Modes: free orbit, follow (Sun or planet) with preset offsets.
+ *   Presets are defined as offsets in units of the current view extent.
+ * ========================================================================== */
+const PRESETS = {
+  side:         { name: 'Side view (perpendicular to motion)', dir: [1, 0.18, 0.0],  dist: 1.35 },
+  threeQuarter: { name: '3/4 trailing view',                   dir: [0.8, 0.45, -0.75], dist: 1.45 },
+  chase:        { name: 'Chase view (behind the Sun)',         dir: [0.25, 0.22, -1], dist: 1.5 },
+  top:          { name: 'Top-down (from galactic north)',      dir: [0.0, 1, 0.001], dist: 1.45 },
+  lookback:     { name: 'Looking back down the corkscrew',     dir: [0.18, 0.12, 1], dist: 1.35 },
+  longHaul:     { name: 'Long haul (outer planets)',            dir: [1, 0.30, -0.22], dist: 1 },
+};
+const PRESET_ORDER = ['side', 'threeQuarter', 'chase', 'top', 'lookback', 'longHaul'];
+
+const CameraRig = {
+  controls: null,
+  mode: 'follow',        // 'free' | 'follow'
+  followIndex: 0,        // 0 = Sun, 1.. = planet
+  preset: 'side',
+  presetIndex: 0,
+  frameBiasZ: 0,
+  targetWorld: { x: 0, y: 0, z: 0 },
+  prevTarget: null,
+
+  init() {
+    this.controls = new OrbitControls(camera, renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.addEventListener('start', () => { /* user orbit keeps follow target but changes offset */ });
+  },
+
+  /** Display length of the visible trail along the direction of motion. */
+  trailLengthDisplay() {
+    const years = settings.persistentTrails ? Math.max(settings.trailYears, Math.abs(OrbitModel.time)) : settings.trailYears;
+    return Math.max(0, years) * OrbitModel.sunAuPerYear() * settings.sunSpeedScale;
+  },
+
+  /** Characteristic size of the visible scene, used to frame presets. */
+  viewExtent() {
+    const outer = settings.showPluto ? PLANETS[8] : PLANETS[7];
+    const rOuter = OrbitModel.displayRadius(settings.distanceScale === 'linear' ? Math.min(outer.a, 9.54) : outer.a);
+    const years = settings.persistentTrails ? Math.min(settings.trailYears * 3, Math.max(settings.trailYears, OrbitModel.time)) : settings.trailYears;
+    const travel = Math.max(0, years) * OrbitModel.sunAuPerYear() * settings.sunSpeedScale;
+    return Math.max(rOuter * 2.4, Math.min(travel * 1.15, rOuter * 7), 4);
+  },
+
+  applyPreset(key) {
+    if (key === 'longHaul' && !settings.longHaul) App.enterLongHaul();
+    else if (key !== 'longHaul' && settings.longHaul) App.exitLongHaul();
+    this.preset = key;
+    this.presetIndex = PRESET_ORDER.indexOf(key);
+    if (this.mode === 'free') this.mode = 'follow';
+    const p = PRESETS[key];
+    const ext = this.viewExtent();
+    let distance = ext * p.dist;
+    if (key === 'longHaul') {
+      // Fit the full trail into the central area, leaving room for the side panels.
+      const dir = new THREE.Vector3(...p.dir).normalize();
+      const travel = this.trailLengthDisplay();
+      const rOuter = OrbitModel.displayRadius(PLANETS[settings.showPluto ? 8 : 7].a);
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const tanH = tanV * camera.aspect;
+      const projected = travel * Math.sqrt(1 - dir.z * dir.z);
+      distance = Math.max(
+        (projected * 0.5 + rOuter * 1.3) / (tanH * 0.66),
+        (rOuter * 2.0) / (tanV * 0.7)
+      ) + travel * Math.abs(dir.z) * 0.25;
+    }
+    const d = new THREE.Vector3(...p.dir).normalize().multiplyScalar(distance);
+    // place camera relative to current target
+    const tgt = this.controls.target;
+    camera.position.copy(tgt).add(d);
+    // Centre the frame on the middle of the visible trail, which lies behind the Sun (-Z).
+    this.frameBiasZ = -this.trailLengthDisplay() * (key === 'chase' ? 0.3 : 0.45);
+    this.controls.update();
+    UI.refreshCameraButtons();
+  },
+
+  cyclePreset() {
+    this.presetIndex = (this.presetIndex + 1) % PRESET_ORDER.length;
+    this.applyPreset(PRESET_ORDER[this.presetIndex]);
+  },
+
+  follow(index) {
+    this.followIndex = index;
+    this.mode = 'follow';
+    UI.refreshCameraButtons();
+  },
+
+  free() {
+    this.mode = 'free';
+    UI.refreshCameraButtons();
+  },
+
+  /** Called every frame. origin = floating origin (world coords). */
+  update(origin) {
+    const idx = this.mode === 'follow' ? this.followIndex : -1;
+    if (idx >= 0) {
+      OrbitModel.bodyPosition(idx, OrbitModel.time, this.targetWorld);
+    }
+    const tgtScene = this.controls.target;
+    if (idx >= 0) {
+      // Move target and camera together so the followed body stays put on screen.
+      const nx = this.targetWorld.x - origin.x;
+      const ny = this.targetWorld.y - origin.y;
+      const nz = this.targetWorld.z - origin.z + (this.frameBiasZ || 0);
+      const dx = nx - tgtScene.x, dy = ny - tgtScene.y, dz = nz - tgtScene.z;
+      tgtScene.set(nx, ny, nz);
+      camera.position.x += dx; camera.position.y += dy; camera.position.z += dz;
+    } else if (this._lastOrigin) {
+      // free mode: keep camera fixed in world space as the floating origin moves
+      const ox = this._lastOrigin.x - origin.x, oy = this._lastOrigin.y - origin.y, oz = this._lastOrigin.z - origin.z;
+      camera.position.x += ox; camera.position.y += oy; camera.position.z += oz;
+      tgtScene.x += ox; tgtScene.y += oy; tgtScene.z += oz;
+    }
+    this._lastOrigin = { x: origin.x, y: origin.y, z: origin.z };
+    this.controls.update();
+  },
+
+  describe() {
+    if (this.mode === 'free') return 'Free orbit';
+    const who = this.followIndex === 0 ? 'Following Sun' : 'Following ' + PLANETS[this.followIndex - 1].name;
+    return who + ' · ' + PRESETS[this.preset].name;
+  },
+};
+
+/* ============================================================================
+ * 6. UI
+ * ========================================================================== */
+const $ = id => document.getElementById(id);
+
+const UI = {
+  gui: null,
+
+  init() {
+    const gui = new GUI({ title: 'Solar Helix controls' });
+    this.gui = gui;
+
+    const time = gui.addFolder('Time');
+    time.add(settings, 'playing').name('Playing (Space)').listen();
+    time.add(settings, 'reverse').name('Reverse (R)').listen();
+    time.add(settings, 'speedExp', -8, 3, 0.01).name('Speed (log₁₀ yr/s)').listen();
+    time.add({ reset: () => App.reset() }, 'reset').name('Reset time && trails');
+
+    const scale = gui.addFolder('Scales (exaggeration)');
+    scale.add(settings, 'sunSpeedScale', 0.0005, 1, 0.0001).name('Sun speed scale').listen().onChange(() => App.scalesChanged());
+    scale.add(settings, 'speedRef', { 'Galactic orbit (~230 km/s)': 'galactic', 'Relative to LSR (~20 km/s)': 'lsr' })
+      .name('Sun motion reference').onChange(() => {
+      if (settings.longHaul) settings.sunSpeedScale = App.longHaulSpeedScale();
+      App.scalesChanged();
+    });
+    scale.add(settings, 'distanceScale', { 'Linear (true ratios)': 'linear', 'Compressed (√a)': 'compressed', 'Log radii': 'log' })
+      .name('Distance scale').listen().onChange(() => {
+      if (settings.longHaul) settings.sunSpeedScale = App.longHaulSpeedScale();
+      App.scalesChanged();
+    });
+    scale.add(settings, 'verticalBob').name('Sun vertical bob').onChange(() => App.scalesChanged());
+    scale.add(settings, 'bobExaggerate', 1, 2000, 1).name('Bob exaggeration ×').onChange(() => App.scalesChanged());
+
+    const tr = gui.addFolder('Trails');
+    tr.add(settings, 'trails').name('Show trails (T)').listen();
+    tr.add(settings, 'trailYears', 0.5, MAX_TRAIL_YEARS, 0.5).name('Trail length (years)').listen();
+    tr.add(settings, 'persistentTrails').name('Persistent (unlimited)').listen();
+    tr.add(settings, 'innerTrails', { 'Hidden': 'hidden', 'Faded': 'faded' }).name('Long haul: inner trails');
+    tr.add(settings, 'trailGlow').name('Glow');
+    tr.add(settings, 'trailFade').name('Fade with age');
+
+    const view = gui.addFolder('View');
+    view.add(settings, 'labels').name('Labels (L)').listen();
+    view.add(settings, 'exaggeratedSizes').name('Exaggerated sizes');
+    view.add(settings, 'showPluto').name('Pluto').onChange(() => App.scalesChanged());
+    view.add(settings, 'starfield').name('Starfield');
+    view.add(settings, 'milkyWay').name('Milky Way band');
+    view.add(settings, 'galacticGrid').name('Galactic-plane grid');
+    view.add(settings, 'motionArrow').name('Motion arrow');
+    view.add(CameraRig, 'preset', {
+      'Side view': 'side',
+      '3/4 trailing': 'threeQuarter',
+      'Chase': 'chase',
+      'Top-down': 'top',
+      'Look back': 'lookback',
+      'Long haul (outer planets)': 'longHaul',
+    }).name('Camera preset').listen().onChange(v => CameraRig.applyPreset(v));
+
+    // transport buttons
+    $('b-play').onclick = () => App.togglePlay();
+    $('b-rev').onclick = () => { settings.reverse = !settings.reverse; };
+    $('b-reset').onclick = () => App.reset();
+    $('b-cycle').onclick = () => CameraRig.cyclePreset();
+    $('b-follow').onclick = () => CameraRig.follow(0);
+    $('b-free').onclick = () => CameraRig.free();
+    document.querySelectorAll('#bar button[data-preset]').forEach(b => {
+      b.onclick = () => CameraRig.applyPreset(b.dataset.preset);
+    });
+    const sel = $('b-planet');
+    PLANETS.forEach((p, i) => {
+      const o = document.createElement('option');
+      o.value = String(i + 1);
+      o.textContent = (i + 1) + ' · ' + p.name;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => { if (sel.value) CameraRig.follow(Number(sel.value)); };
+
+    $('b-info').onclick = () => $('info').classList.toggle('collapsed');
+    $('b-infoclose').onclick = () => $('info').classList.add('collapsed');
+
+    window.addEventListener('keydown', e => {
+      if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      const k = e.key;
+      if (k === ' ') { e.preventDefault(); App.togglePlay(); }
+      else if (k === 's' || k === 'S') CameraRig.follow(0);
+      else if (k === 'f' || k === 'F') CameraRig.free();
+      else if (k === 'p' || k === 'P') CameraRig.cyclePreset();
+      else if (k === 'r' || k === 'R') settings.reverse = !settings.reverse;
+      else if (k === 'l' || k === 'L') settings.labels = !settings.labels;
+      else if (k === 't' || k === 'T') settings.trails = !settings.trails;
+      else if (k === 'h' || k === 'H') $('info').classList.toggle('collapsed');
+      else if (/^[1-9]$/.test(k)) {
+        const i = Number(k);
+        if (i <= 8 || settings.showPluto) CameraRig.follow(i);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  },
+
+  refreshCameraButtons() {
+    document.querySelectorAll('#bar button[data-preset]').forEach(b => {
+      b.classList.toggle('active', CameraRig.mode === 'follow' && b.dataset.preset === CameraRig.preset);
+    });
+    $('b-follow').classList.toggle('active', CameraRig.mode === 'follow' && CameraRig.followIndex === 0);
+    $('b-free').classList.toggle('active', CameraRig.mode === 'free');
+  },
+
+  fmt(n, digits = 2) {
+    return n.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  },
+
+  updateHUD() {
+    const t = OrbitModel.time;
+    const date = new Date(PHYS.EPOCH_MS + t * PHYS.YEAR_S * 1000);
+    $('h-date').textContent = isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : '—';
+    $('h-elapsed').textContent = this.fmt(t, 3) + ' yr';
+
+    // Real distance in the selected reference frame, independent of visual scales.
+    const refSpeed = OrbitModel.sunSpeedKmS();
+    const km = Math.abs(t) * refSpeed * PHYS.YEAR_S;
+    $('h-distance-label').textContent = 'Sun travelled (' + refSpeed + ' km/s)';
+    const au = km / PHYS.AU_KM;
+    $('h-km').textContent = km.toExponential(3) + ' km';
+    $('h-au').textContent = this.fmt(au, 1) + ' AU';
+    $('h-ly').textContent = (au / PHYS.LY_AU).toExponential(3) + ' ly';
+
+    const yrs = Math.pow(10, settings.speedExp);
+    $('h-speed').textContent = (settings.playing ? '' : 'paused · ') + (settings.reverse ? '−' : '') +
+      (yrs < 0.02 ? this.fmt(yrs * 365.25, 2) + ' days/s' : this.fmt(yrs, 3) + ' yr/s');
+
+    $('h-cam').textContent = CameraRig.describe();
+
+    const realistic = settings.sunSpeedScale >= 0.999 && settings.distanceScale === 'linear';
+    const dist = { linear: 'linear (true ratios)', compressed: 'compressed √a', log: 'log radii' }[settings.distanceScale];
+    $('h-scale').innerHTML = 'Sun speed scale <b>' + settings.sunSpeedScale.toFixed(settings.sunSpeedScale < 0.01 ? 4 : 3) + '×</b> · distances ' + dist +
+      '<br>' + (realistic ? '<span class="real">Realistic proportions</span>' : '<span class="exag">Exaggerated for visibility</span>') +
+      (settings.verticalBob ? ' · <span class="exag">bob ×' + settings.bobExaggerate + '</span>' : '');
+
+    $('h-dir').innerHTML = settings.reverse
+      ? '<span class="back">◀ Reversed — looking back in time</span>'
+      : (t < 0 ? '<span class="back">Before start epoch — looking back</span>' : '▶ Forward in time');
+
+    const note = $('h-long');
+    note.hidden = !settings.longHaul;
+    if (settings.longHaul) {
+      const turns = Math.abs(t) / (PLANETS[7].period / 365.25);
+      note.textContent = 'Long haul: ' + this.fmt(settings.trailYears, 0) + '-year trails · Neptune ' + turns.toFixed(2) +
+        ' orbits. Inner-planet trails ' + settings.innerTrails + '. Choose another preset to exit.';
+    }
+    $('info').style.top = ($('hud').getBoundingClientRect().bottom + 10) + 'px';
+
+    $('b-play').textContent = settings.playing ? '❚❚ Pause' : '▶ Play';
+    $('b-rev').classList.toggle('active', settings.reverse);
+  },
+};
+
+/* ============================================================================
+ * 7. MAIN LOOP
+ * ========================================================================== */
+const App = {
+  origin: { x: 0, y: 0, z: 0 },
+  clock: new THREE.Clock(),
+
+  reset() {
+    OrbitModel.time = 0;
+    trails.clear(0);
+    CameraRig.prevTarget = null;
+  },
+
+  longHaulSpeedScale() {
+    const neptune = PLANETS[7];
+    const pitch = OrbitModel.displayRadius(neptune.a) * LONG_HAUL.neptunePitch;
+    const years = neptune.period / 365.25;
+    return THREE.MathUtils.clamp(pitch / (years * OrbitModel.sunAuPerYear()), 0.0005, 1);
+  },
+
+  enterLongHaul() {
+    const keys = ['speedExp', 'sunSpeedScale', 'distanceScale', 'trails', 'trailYears', 'persistentTrails', 'playing', 'reverse'];
+    this.savedSettings = Object.fromEntries(keys.map(k => [k, settings[k]]));
+    settings.longHaul = true;
+    settings.speedExp = Math.log10(LONG_HAUL.yearsPerSecond);
+    settings.distanceScale = 'compressed';
+    settings.sunSpeedScale = this.longHaulSpeedScale();
+    settings.trails = true;
+    settings.trailYears = LONG_HAUL.trailYears;
+    settings.persistentTrails = false;
+    settings.playing = true;
+    settings.reverse = false;
+    CameraRig.followIndex = 0;
+    CameraRig.mode = 'follow';
+    this.reset();
+  },
+
+  exitLongHaul() {
+    settings.longHaul = false;
+    if (this.savedSettings) Object.assign(settings, this.savedSettings);
+    this.savedSettings = null;
+    trails.resample(OrbitModel.time);
+  },
+
+  togglePlay() { settings.playing = !settings.playing; },
+
+  scalesChanged() {
+    // Trails store times, so they are recomputed automatically; just reframe.
+    if (settings.showPluto === false && CameraRig.followIndex === 9) CameraRig.follow(0);
+    CameraRig.applyPreset(CameraRig.preset);
+  },
+
+  updateBodies() {
+    const o = this.origin;
+    OrbitModel.sunPosition(OrbitModel.time, _pos);
+    sunMesh.position.set(_pos.x - o.x, _pos.y - o.y, _pos.z - o.z);
+    sunLight.position.copy(sunMesh.position);
+
+    const sunSize = settings.exaggeratedSizes ? 0.55 * OrbitModel.displayRadius(1) * 0.6 : 0.12;
+    sunMesh.scale.setScalar(sunSize);
+    sunGlow.scale.set(7, 7, 1);
+    sunLabel.visible = settings.labels;
+
+    PLANETS.forEach((p, i) => {
+      const m = planetMeshes[i];
+      const show = !p.optional || settings.showPluto;
+      m.visible = show;
+      if (!show) return;
+      OrbitModel.bodyPosition(i + 1, OrbitModel.time, _pos);
+      m.position.set(_pos.x - o.x, _pos.y - o.y, _pos.z - o.z);
+      const base = settings.exaggeratedSizes ? 0.16 : 0.05;
+      const s = base * (settings.exaggeratedSizes ? Math.pow(p.radius, 0.45) : Math.pow(p.radius, 0.3));
+      m.scale.setScalar(Math.max(s, 0.03) * Math.max(0.6, OrbitModel.displayRadius(1) * 0.5));
+      m.userData.label.visible = settings.labels;
+      
+    });
+
+    // motion arrow just ahead of the Sun
+    const dir = settings.reverse ? -1 : 1;
+    arrow.visible = settings.motionArrow;
+    arrow.position.copy(sunMesh.position);
+    arrow.setDirection(new THREE.Vector3(0, 0, dir));
+    const len = Math.max(2, OrbitModel.displayRadius(PLANETS[settings.showPluto ? 8 : 7].a) * 0.9);
+    arrow.setLength(len, len * 0.22, len * 0.1);
+
+    grid.visible = settings.galacticGrid;
+    // snap grid to Sun so it appears to slide underneath
+    grid.position.set(sunMesh.position.x, -OrbitModel.displayRadius(PLANETS[7].a) * 0.0 + (OrbitModel.sunPosition(OrbitModel.time, _pos).y - o.y) - OrbitModel.displayRadius(30) * 0.35, sunMesh.position.z);
+
+    starfield.visible = settings.starfield;
+    milkyWay.visible = settings.milkyWay;
+    // Expand the galactic grid for the pulled-back long-haul view.
+    const gridScale = settings.longHaul ? Math.max(1, CameraRig.trailLengthDisplay() / 160) : 1;
+    grid.scale.set(gridScale, 1, gridScale);
+
+    starfield.position.copy(camera.position);
+    milkyWay.position.copy(camera.position);
+  },
+
+  frame() {
+    const dt = Math.min(this.clock.getDelta(), 0.1);
+    if (settings.playing) {
+      const yrs = Math.pow(10, settings.speedExp) * dt * (settings.reverse ? -1 : 1);
+      OrbitModel.time += yrs;
+      trails.record(OrbitModel.time, settings.reverse ? -1 : 1);
+    }
+
+    // Floating origin: the Sun's current position, so GPU coordinates stay small.
+    OrbitModel.sunPosition(OrbitModel.time, this.origin);
+
+    CameraRig.update(this.origin);
+    this.updateBodies();
+    trails.update(this.origin, OrbitModel.time);
+    UI.updateHUD();
+
+    // In Long haul, shift the image slightly right to clear the left-hand panels.
+    const shift = settings.longHaul && window.innerWidth > 1000 ? 55 : 0;
+    if (shift) camera.setViewOffset(window.innerWidth, window.innerHeight, -shift, 0, window.innerWidth, window.innerHeight);
+    else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+    LabelLayout.update();
+    requestAnimationFrame(() => this.frame());
+  },
+
+  start() {
+    CameraRig.init();
+    UI.init();
+    trails.clear(0);
+    CameraRig.follow(0);
+    // initialise origin before first preset so offsets are consistent
+    OrbitModel.sunPosition(0, this.origin);
+    CameraRig._lastOrigin = { ...this.origin };
+    CameraRig.controls.target.set(0, 0, 0);
+    camera.position.set(10, 2, 0);
+    CameraRig.applyPreset('side');
+    UI.refreshCameraButtons();
+    this.frame();
+  },
+};
+
+// Expose a tiny API for automated testing.
+window.SolarHelix = { App, settings, OrbitModel, CameraRig, trails, LabelLayout };
+
+App.start();
+</script>
+</body>
+</html>
